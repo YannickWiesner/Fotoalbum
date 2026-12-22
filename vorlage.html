@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Unser Fotoalbum</title>
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--rot:#b5161f;--creme:#f6efe3}
+html,body{height:100%}
+body{background:#2a1512;color:var(--creme);font:18px/1.45 Georgia,'Times New Roman',serif;overflow:hidden}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd28a;outline-offset:3px}
+#start{height:100dvh;overflow:auto;display:grid;place-items:center;padding:20px}
+.einband{width:min(560px,100%);background:var(--rot);border-radius:4px 10px 10px 4px;padding:clamp(28px,7vw,52px);text-align:center;box-shadow:inset 16px 0 14px -12px #0007,0 24px 60px #0009}
+h1{font-size:clamp(30px,8vw,44px);font-weight:400;line-height:1.1;margin-bottom:26px}
+label{display:block;margin-bottom:8px}
+input[type=text]{width:100%;font:inherit;font-size:20px;padding:14px;border:0;border-radius:6px;background:var(--creme);color:#2a1512;text-align:center}
+.haupt{margin-top:14px;width:100%;min-height:56px;padding:12px 20px;border-radius:6px;background:#2a1512;font-size:20px}
+.haupt:disabled{opacity:.6}
+#fehler{min-height:1.5em;margin-top:12px}
+#titelbild{width:min(100%,380px);border-radius:8px;display:block;margin:0 auto 14px;box-shadow:inset 0 0 0 1px #0004,0 2px 10px #0006}
+#buch{height:100dvh;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom))}
+#buehne{flex:1;min-height:0;display:grid;place-items:center;perspective:2400px;touch-action:pan-y pinch-zoom}
+#doppel{position:relative;display:flex;width:var(--w);height:var(--h);box-shadow:0 18px 50px #000a}
+.seite{width:50%;height:100%;background:#000}
+.seite img{width:100%;height:100%;object-fit:contain;display:block}
+.leer{background:var(--creme)}
+.blatt{position:absolute;top:0;width:50%;height:100%;transform-style:preserve-3d;z-index:3;transition:transform .8s cubic-bezier(.4,.1,.3,1)}
+.blatt .seite{position:absolute;inset:0;width:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.blatt .hinten{transform:rotateY(180deg)}
+.hoch #doppel{flex-direction:column}
+.hoch .seite{width:100%;height:50%}
+.hoch .leer{display:none}
+.hoch #doppel.einzeln{height:calc(var(--h)/2)}.hoch .einzeln .seite{height:100%}
+.weich{animation:weich .35s ease-out}@keyframes weich{from{opacity:.15}}
+nav{display:flex;align-items:center;justify-content:center;gap:10px;padding-top:10px}
+nav button{min-width:60px;height:56px;padding:0 16px;border-radius:6px;background:#4a2520}
+nav button:disabled{opacity:.35;cursor:default}
+nav .pfeil{font-size:28px;background:var(--rot);min-width:72px}
+#stand{min-width:5em;text-align:center;font-variant-numeric:tabular-nums}
+#regler{width:min(560px,94%);margin:10px auto 0;accent-color:var(--rot);height:28px;display:block}
+@media(prefers-reduced-motion:reduce){.blatt{transition-duration:.01s}.weich{animation:none}}
+</style></head><body>
+<main id="start"><div class="einband">
+<form id="form"><h1>Für Oma und Opa</h1>
+<label for="pw">Passwort</label>
+<input id="pw" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+<button class="haupt" id="los">Album öffnen</button><p id="fehler" role="alert"></p></form>
+<div id="titel" hidden><h1>Für Oma und Opa</h1><img id="titelbild" alt="Titelbild des Albums"><button class="haupt" id="auf">Aufschlagen</button></div>
+</div></main>
+<main id="buch" hidden><div id="buehne"><div id="doppel"></div></div>
+<input id="regler" type="range" min="0" value="0" aria-label="Zu einer Stelle im Album springen">
+<nav><button class="pfeil" id="zurueck" aria-label="Zurückblättern">‹</button><span id="stand" aria-live="polite"></span><button class="pfeil" id="weiter" aria-label="Weiterblättern">›</button><button id="abspielen">Abspielen</button></nav></main>
+<script id="daten" type="application/json">__DATEN__</script>
+<script>
+const $=i=>document.getElementById(i),b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let spreads=[],cur=0,busy=false,timer=null;
+const norm=s=>s.normalize('NFC').toLowerCase().trim().split(/[\s\-–]+/).join('-');
+$('form').onsubmit=async e=>{e.preventDefault();$('fehler').textContent='';$('los').disabled=true;$('los').textContent='Wird geöffnet …';
+ await new Promise(r=>setTimeout(r,30));
+ try{
+  if(!window.crypto||!crypto.subtle)throw Error('browser');
+  const d=JSON.parse($('daten').textContent);
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm($('pw').value)),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(d.salt),iterations:d.iter},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(d.iv)},key,b64(d.ct));
+  const n=new DataView(buf).getUint32(0),len=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));
+  let o=4+n;const urls=len.map(l=>{const u=URL.createObjectURL(new Blob([new Uint8Array(buf,o,l)],{type:'image/jpeg'}));o+=l;return u});
+  $('titelbild').src=urls.shift();
+  spreads=[[null,urls[0]]];for(let i=1;i<urls.length;i+=2)spreads.push([urls[i],urls[i+1]||null]);
+  $('regler').max=spreads.length-1;$('daten').remove();$('pw').value='';$('form').hidden=true;$('titel').hidden=false;$('auf').focus();
+ }catch(x){$('fehler').textContent=x.message==='browser'?'Dieser Browser kann das Album nicht öffnen. Bitte einen anderen versuchen.':'Das Passwort stimmt nicht. Bitte noch einmal versuchen.'}
+ $('los').disabled=false;$('los').textContent='Album öffnen'};
+const seite=u=>{const s=document.createElement('div');s.className='seite'+(u?'':' leer');if(u){const i=new Image;i.src=u;i.alt='Albumseite';i.draggable=false;s.append(i)}return s};
+const hoch=()=>document.body.classList.contains('hoch');
+function mass(){const b=$('buehne').getBoundingClientRect(),p=b.height>b.width*.95,r=767/570;document.body.classList.toggle('hoch',p);
+ const w=p?Math.min(b.width,b.height/2*r):Math.min(b.width,b.height*2*r);
+ $('doppel').style.setProperty('--w',w+'px');$('doppel').style.setProperty('--h',(p?w/r*2:w/2/r)+'px')}
+function zeige(l,r){const d=$('doppel');d.classList.toggle('einzeln',!l||!r);d.replaceChildren(seite(l),seite(r))}
+function stand(){$('stand').textContent=(cur+1)+' / '+spreads.length;$('regler').value=cur;$('zurueck').disabled=cur===0;$('weiter').disabled=cur===spreads.length-1;
+ [cur-1,cur+1,cur+2].forEach(i=>spreads[i]&&spreads[i].forEach(u=>{if(u)new Image().src=u}))}
+async function geh(n){if(busy||n<0||n>=spreads.length||n===cur)return;const alt=spreads[cur],neu=spreads[n],vor=n>cur,nah=Math.abs(n-cur)===1;cur=n;stand();
+ if(hoch()||!nah){zeige(...neu);const d=$('doppel');d.classList.remove('weich');void d.offsetWidth;d.classList.add('weich');return}
+ busy=true;const d=$('doppel');d.classList.remove('weich');zeige(vor?alt[0]:neu[0],vor?neu[1]:alt[1]);
+ const b=document.createElement('div');b.className='blatt';b.style[vor?'right':'left']=0;b.style.transformOrigin=vor?'left':'right';
+ const a=seite(vor?alt[1]:alt[0]),c=seite(vor?neu[0]:neu[1]);c.classList.add('hinten');b.append(a,c);d.append(b);
+ await Promise.all([...d.querySelectorAll('img')].map(i=>i.decode().catch(()=>{})));b.offsetWidth;b.style.transform=`rotateY(${vor?-180:180}deg)`;
+ setTimeout(()=>{zeige(...neu);busy=false},830)}
+function halt(){clearInterval(timer);timer=null;$('abspielen').textContent='Abspielen'}
+$('abspielen').onclick=()=>{if(timer)return halt();$('abspielen').textContent='Anhalten';if(cur===spreads.length-1)geh(0);timer=setInterval(()=>cur<spreads.length-1?geh(cur+1):halt(),6000)};
+$('auf').onclick=()=>{$('start').hidden=true;$('buch').hidden=false;mass();zeige(...spreads[0]);stand()};
+$('weiter').onclick=()=>{halt();geh(cur+1)};$('zurueck').onclick=()=>{halt();geh(cur-1)};
+$('regler').oninput=e=>{halt();if(!busy)geh(+e.target.value)};
+addEventListener('keydown',e=>{if($('buch').hidden||e.target===$('regler'))return;if(e.key==='ArrowRight')$('weiter').click();if(e.key==='ArrowLeft')$('zurueck').click()});
+addEventListener('resize',()=>{if(!$('buch').hidden)mass()});
+let x0=null,y0=0;const B=$('buehne');
+B.addEventListener('touchstart',e=>{x0=e.touches.length===1?e.touches[0].clientX:null;y0=e.touches[0].clientY},{passive:true});
+B.addEventListener('touchend',e=>{if(x0===null||(window.visualViewport&&visualViewport.scale>1.05))return;const t=e.changedTouches[0],dx=t.clientX-x0;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(t.clientY-y0)){halt();geh(cur+(dx<0?1:-1))}x0=null});
+</script></body></html>
